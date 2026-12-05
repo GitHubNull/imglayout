@@ -1,0 +1,51 @@
+name: CI
+
+# 推送/PR 门禁：与本地 `pnpm check && pnpm test` 同口径（零告警 + 全量测试）。
+# 发版（tag 触发打包发布）见 release.yml。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# 同一分支的旧运行在新推送到来时自动取消，省额度
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: 安装 Tauri 系统依赖（WebKitGTK）
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src/backend -> target
+
+      - name: 安装依赖（根 workspace）
+        run: pnpm install --frozen-lockfile
+
+      - name: 零告警门禁（clippy / fmt / vue-tsc / build）
+        run: pnpm check
+
+      - name: 全量测试（cargo test + vitest）
+        run: pnpm test
