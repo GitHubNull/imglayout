@@ -28,6 +28,7 @@
 - 右侧面板页签调整为「布局」在左、「输出」在右，默认激活「布局」（与左侧默认激活首个页签对称）
 
 ### Fixed
+- 修复 Tauri 构建钩子在不同调用上下文（仓库根 / `src` / `src/backend`）下相对路径不一致导致 CI 打包报 `ENOENT .../src/src`（v1.1.0 首次发版流水线实跑暴露）：`beforeDevCommand`/`beforeBuildCommand` 改为 pnpm workspace 过滤器 `pnpm --filter frontend dev|build`，与调用目录无关
 - 修复图层面板排序控件点击当前已选项会把排序值清空（PrimeVue `SelectButton` 默认 `allowEmpty`），导致图层列表渲染异常、所有缩略图消失：排序/布局模式/导出格式三处分段选择器统一关闭 allowEmpty，视图排序增加默认分支兜底，并补真实点击的回归测试
 - 修复 Tauri 前后端钩子工作目录（仓库根）与 `--dir frontend` 不匹配导致 `beforeDevCommand`/`beforeBuildCommand` 报 `ENOENT ...\frontend`：改为 `--dir src/frontend`
 - 修复 Windows 下 vitest 无法加载关于对话框：Vue 模板把公共资源 `/favicon.svg` 转成构建期导入，触发 Vitest 模块运行器对 `file:///favicon.svg` 调用 `createRequire` 报错；改为运行时绑定 `:src`，渲染结果不变
