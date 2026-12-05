@@ -9,6 +9,8 @@ import { useStageResize } from '../../composables/useStageResize'
 import { interactionKind } from '../../composables/useInteractionStatus'
 import { GuidesController, type GuideEditRequest } from './GuidesController'
 import { drawGuides } from './drawGuides'
+import { drawAlignLines, drawGapHints } from './drawDragHints'
+import { gapFlashAlpha } from '../../lib/layout/gap'
 import { useSettingsStore } from '../../stores/settings'
 import { drawRulers } from '../../lib/ruler'
 import { canvasPalette, LIGHT_PALETTE, type CanvasPalette } from '../../lib/canvasTheme'
@@ -37,6 +39,8 @@ function scheduleDraw() {
   requestAnimationFrame(() => {
     rafPending = false
     draw()
+    // 强制间隔受阻期间自续帧驱动闪烁，gapHits 清空即停
+    if (controller?.gapHits) scheduleDraw()
   })
 }
 
@@ -266,7 +270,8 @@ function draw() {
 
   drawGrid()
   drawGuidesLayer()
-  drawAlignLines()
+  if (controller?.alignLines) drawAlignLines(ctx, view, c, controller.alignLines, pal)
+  if (controller?.gapHits) drawGapHints(ctx, view, c, controller.gapHits, pal, gapFlashAlpha(performance.now()))
   drawMarquee()
   if (settings.rulerVisible) drawRulers(ctx, view, w, h, c, pal.ruler)
 }
@@ -312,34 +317,6 @@ function drawGrid() {
   }
   ctx.strokeStyle = pal.gridLine
   ctx.lineWidth = 1
-  ctx.stroke()
-  ctx.restore()
-}
-
-/** 拖动对齐提示线（PS smart guides 语义）：吸附命中的目标轴线画品红贯穿线 */
-function drawAlignLines() {
-  const lines = controller?.alignLines
-  if (!lines || !ctx) return
-  const c = project.doc.canvas
-  const b = c.bleedMm
-  const x0 = view.screenX(-b, b)
-  const x1 = view.screenX(c.widthMm + b, b)
-  const y0 = view.screenY(-b, b)
-  const y1 = view.screenY(c.heightMm + b, b)
-  ctx.save()
-  ctx.strokeStyle = pal.alignLine
-  ctx.lineWidth = 1
-  ctx.beginPath()
-  for (const v of lines.v) {
-    const x = Math.round(view.screenX(v, b)) + 0.5
-    ctx.moveTo(x, y0)
-    ctx.lineTo(x, y1)
-  }
-  for (const v of lines.h) {
-    const y = Math.round(view.screenY(v, b)) + 0.5
-    ctx.moveTo(x0, y)
-    ctx.lineTo(x1, y)
-  }
   ctx.stroke()
   ctx.restore()
 }

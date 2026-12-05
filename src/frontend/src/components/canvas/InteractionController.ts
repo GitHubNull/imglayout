@@ -8,17 +8,18 @@ import {
   snapTargets,
   SNAP_TOLERANCE_PX,
 } from '../../lib/layout/free'
+import { resizeRect, type HandleId } from '../../lib/layout/resize'
+import { constrainMoveRects, constrainResizeRect, type GapHint } from '../../lib/layout/gap'
+import { hitHandle, hitItem } from './hitTest'
 import type { RectMm } from '../../types/layout'
 import { useProjectStore } from '../../stores/project'
 import { useSettingsStore } from '../../stores/settings'
 import type { useCanvasView } from '../../composables/useCanvasView'
 import type { InteractionKind } from '../../composables/useInteractionStatus'
 
-export type HandleId = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
-export const HANDLES: HandleId[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+export type { HandleId }
 
-const HANDLE_HIT_PX = 7
-const MIN_SIZE_MM = 5
+const EPS = 1e-9
 
 type DragState =
   | { kind: 'pan'; lastX: number; lastY: number }
@@ -53,6 +54,8 @@ export class InteractionController {
   private collapseCandidate: string | null = null
   /** 拖动吸附命中目标处的对齐提示线（smart guides）：v=竖线 x 值，h=横线 y 值 */
   alignLines: { v: number[]; h: number[] } | null = null
+  /** 强制最小间隔受阻时的间隔走廊（绘制闪烁指示带）；仅受阻拖动期间非空 */
+  gapHits: GapHint[] | null = null
   private onKeyDown: (e: KeyboardEvent) => void
   private onKeyUp: (e: KeyboardEvent) => void
 
@@ -99,6 +102,7 @@ export class InteractionController {
     el.removeEventListener('contextmenu', this.handleContextMenu)
     window.removeEventListener('keydown', this.onKeyDown)
     window.removeEventListener('keyup', this.onKeyUp)
+    this.gapHits = null
     this.emit('idle')
   }
 
@@ -128,56 +132,6 @@ export class InteractionController {
     }
   }
 
-  private handleAt(pxX: number, pxY: number): { handle: HandleId; item: RectMm; itemId: string } | null {
-    const project = useProjectStore()
-    const item = project.selectedItem
-    if (project.doc.mode !== 'free' || !item) return null
-    const view = this.deps.view
-    const b = this.bleed()
-    const cx = view.screenX(item.rect.xMm + item.rect.wMm / 2, b)
-    const hx = view.screenX(item.rect.xMm + item.rect.wMm, b)
-    const hy = view.screenY(item.rect.yMm + item.rect.hMm, b)
-    const lx = view.screenX(item.rect.xMm, b)
-    const ly = view.screenY(item.rect.yMm, b)
-    const mx = (lx + hx) / 2
-    const my = (ly + hy) / 2
-    const points: [HandleId, number, number][] = [
-      ['nw', lx, ly], ['n', mx, ly], ['ne', hx, ly], ['e', hx, my],
-      ['se', hx, hy], ['s', mx, hy], ['sw', lx, hy], ['w', lx, my],
-    ]
-    for (const [handle, x, y] of points) {
-      if (Math.abs(pxX - x) <= HANDLE_HIT_PX && Math.abs(pxY - y) <= HANDLE_HIT_PX) {
-        return { handle, item: item.rect, itemId: item.id }
-      }
-    }
-    // 旋转手柄：顶边中点上方 28px
-    if (Math.abs(pxX - cx) <= HANDLE_HIT_PX && Math.abs(pxY - (ly - 28)) <= HANDLE_HIT_PX) {
-      return { handle: 'n', item: item.rect, itemId: item.id }
-    }
-    return null
-  }
-
-  private itemAt(mmX: number, mmY: number): string | null {
-    const project = useProjectStore()
-    const rects = project.rects
-    for (let i = project.doc.items.length - 1; i >= 0; i--) {
-      const item = project.doc.items[i]
-      const rect = rects[i]
-      if (!rect || !item.visible) continue
-      const cx = rect.xMm + rect.wMm / 2
-      const cy = rect.yMm + rect.hMm / 2
-      const rad = (-(item.rotation % 360) * Math.PI) / 180
-      const dx = mmX - cx
-      const dy = mmY - cy
-      const rx = dx * Math.cos(rad) - dy * Math.sin(rad) + cx
-      const ry = dx * Math.sin(rad) + dy * Math.cos(rad) + cy
-      if (rx >= rect.xMm && rx <= rect.xMm + rect.wMm && ry >= rect.yMm && ry <= rect.yMm + rect.hMm) {
-        return item.id
-      }
-    }
-    return null
-  }
-
   private handleContextMenu = (e: Event) => {
     // 右键留给画布平移，屏蔽系统菜单
     e.preventDefault()
@@ -200,25 +154,27 @@ export class InteractionController {
     }
     if (e.button !== 0) return
 
-    const hit = this.handleAt(pxX, pxY)
-    if (hit && project.doc.mode === 'free' && !project.selectedItem?.locked) {
+    const sel = project.selectedItem
+    const hit = sel && project.doc.mode === 'free' && !sel.locked
+      ? hitHandle(this.deps.view, this.bleed(), sel.rect, pxX, pxY)
+      : null
+    if (hit && sel) {
       const mm = this.toMm(e)
-      if (this.isRotateHandle(pxX, pxY)) {
-        const item = project.selectedItem!
+      if (hit.rotate) {
         this.state = {
           kind: 'rotate',
-          itemId: hit.itemId,
-          centerXmm: item.rect.xMm + item.rect.wMm / 2,
-          centerYmm: item.rect.yMm + item.rect.hMm / 2,
+          itemId: sel.id,
+          centerXmm: sel.rect.xMm + sel.rect.wMm / 2,
+          centerYmm: sel.rect.yMm + sel.rect.hMm / 2,
           moved: false,
         }
         this.emit('rotate')
       } else {
         this.state = {
           kind: 'resize',
-          itemId: hit.itemId,
+          itemId: sel.id,
           handle: hit.handle,
-          startRect: { ...hit.item },
+          startRect: { ...sel.rect },
           startXmm: mm.x,
           startYmm: mm.y,
           moved: false,
@@ -229,7 +185,7 @@ export class InteractionController {
     }
 
     const mm = this.toMm(e)
-    const itemId = this.itemAt(mm.x, mm.y)
+    const itemId = hitItem(project.doc.items, project.rects, mm.x, mm.y)
 
     if (e.shiftKey || e.ctrlKey || e.metaKey) {
       if (itemId) project.toggleSelect(itemId)
@@ -292,17 +248,6 @@ export class InteractionController {
     this.emit('move')
   }
 
-  private isRotateHandle(pxX: number, pxY: number): boolean {
-    const project = useProjectStore()
-    const item = project.selectedItem
-    if (!item) return false
-    const view = this.deps.view
-    const b = this.bleed()
-    const cx = view.screenX(item.rect.xMm + item.rect.wMm / 2, b)
-    const ly = view.screenY(item.rect.yMm, b)
-    return Math.abs(pxX - cx) <= HANDLE_HIT_PX && Math.abs(pxY - (ly - 28)) <= HANDLE_HIT_PX
-  }
-
   private handlePointerMove = (e: PointerEvent) => {
     const state = this.state
     if (!state) return
@@ -328,6 +273,8 @@ export class InteractionController {
         ...state.groupRects.map((g) => g.id),
       ])
       let snapped = draft
+      let targetsX: number[] | null = null
+      let targetsY: number[] | null = null
       // 像素制动态容差：5px 换算毫米，缩放越小容差越大（PS 口径）
       const tolMm = SNAP_TOLERANCE_PX / this.deps.view.pxPerMm.value
       if (settings.edgeSnap) {
@@ -339,8 +286,8 @@ export class InteractionController {
         const guides = settings.guidesVisible ? (project.doc.guides ?? []) : []
         const gx = guides.filter((g) => g.axis === 'x').map((g) => g.posMm)
         const gy = guides.filter((g) => g.axis === 'y').map((g) => g.posMm)
-        const targetsX = [...base, ...gx]
-        const targetsY = [...base, ...gy]
+        targetsX = [...base, ...gx]
+        targetsY = [...base, ...gy]
         snapped = snapRectTranslate(draft, targetsX, targetsY, tolMm)
         const hits = snapHitLines(snapped, targetsX, targetsY)
         this.alignLines = { v: hits.x, h: hits.y }
@@ -358,16 +305,62 @@ export class InteractionController {
           yMm: noHitY || Math.abs(grid.yMm - draft.yMm) < Math.abs(snapped.yMm - draft.yMm) ? grid.yMm : snapped.yMm,
         }
       }
-      const dx = snapped.xMm - state.startRect.xMm
-      const dy = snapped.yMm - state.startRect.yMm
-      this.beginMutation(state)
-      project.updateItemRect(state.itemId, snapped)
-      for (const g of state.groupRects) {
-        project.updateItemRect(g.id, { ...g.rect, xMm: g.rect.xMm + dx, yMm: g.rect.yMm + dy })
+      // 强制最小间隔：以文档当前（上次合法）位置为基准做增量钳制
+      const gapMm = settings.freeGapEnabled ? settings.freeGapMm : 0
+      let dx = snapped.xMm - state.startRect.xMm
+      let dy = snapped.yMm - state.startRect.yMm
+      this.gapHits = null
+      if (gapMm > 0) {
+        const items = project.doc.items
+        const moving = [state.itemId, ...state.groupRects.map((g) => g.id)].map(
+          (id) => items.find((i) => i.id === id)!.rect,
+        )
+        const obstacles = items.filter((i) => i.visible && !movingIds.has(i.id)).map((i) => i.rect)
+        const res = constrainMoveRects(
+          moving,
+          obstacles,
+          snapped.xMm - moving[0].xMm,
+          snapped.yMm - moving[0].yMm,
+          gapMm,
+          this.gapBounds(),
+        )
+        dx = moving[0].xMm + res.dx - state.startRect.xMm
+        dy = moving[0].yMm + res.dy - state.startRect.yMm
+        if (res.hits.length) this.gapHits = res.hits
+        // 钳制改变了位置时按最终矩形重算对齐提示线，防假吸附提示
+        const moved = Math.abs(res.dx - (snapped.xMm - moving[0].xMm)) > EPS || Math.abs(res.dy - (snapped.yMm - moving[0].yMm)) > EPS
+        if (moved && targetsX && targetsY) {
+          const finalRect = { ...moving[0], xMm: moving[0].xMm + res.dx, yMm: moving[0].yMm + res.dy }
+          const hits = snapHitLines(finalRect, targetsX, targetsY)
+          this.alignLines = { v: hits.x, h: hits.y }
+        }
+      }
+      if (Math.abs(dx) > EPS || Math.abs(dy) > EPS) {
+        this.beginMutation(state)
+        project.updateItemRect(state.itemId, { ...state.startRect, xMm: state.startRect.xMm + dx, yMm: state.startRect.yMm + dy })
+        for (const g of state.groupRects) {
+          project.updateItemRect(g.id, { ...g.rect, xMm: g.rect.xMm + dx, yMm: g.rect.yMm + dy })
+        }
       }
     } else if (state.kind === 'resize') {
-      this.beginMutation(state)
-      project.updateItemRect(state.itemId, this.resizedRect(state, mm.x, mm.y))
+      const settings = useSettingsStore()
+      const want = resizeRect(state.startRect, state.handle, mm.x - state.startXmm, mm.y - state.startYmm)
+      let rect = want
+      this.gapHits = null
+      const gapMm = settings.freeGapEnabled ? settings.freeGapMm : 0
+      if (gapMm > 0) {
+        const obstacles = project.doc.items
+          .filter((i) => i.id !== state.itemId && i.visible)
+          .map((i) => i.rect)
+        const res = constrainResizeRect(state.startRect, want, state.handle, obstacles, gapMm, this.gapBounds())
+        rect = res.rect
+        if (res.hits.length) this.gapHits = res.hits
+      }
+      const cur = project.doc.items.find((i) => i.id === state.itemId)!.rect
+      if (rect.xMm !== cur.xMm || rect.yMm !== cur.yMm || rect.wMm !== cur.wMm || rect.hMm !== cur.hMm) {
+        this.beginMutation(state)
+        project.updateItemRect(state.itemId, rect)
+      }
     } else if (state.kind === 'rotate') {
       this.beginMutation(state)
       const deg = (Math.atan2(mm.y - state.centerYmm, mm.x - state.centerXmm) * 180) / Math.PI
@@ -383,36 +376,15 @@ export class InteractionController {
     state.moved = true
   }
 
-  private resizedRect(
-    state: { handle: HandleId; startRect: RectMm; startXmm: number; startYmm: number },
-    mmX: number,
-    mmY: number,
-  ): RectMm {
-    const dx = mmX - state.startXmm
-    const dy = mmY - state.startYmm
-    const r = state.startRect
-    let { xMm: x, yMm: y, wMm: w, hMm: h } = r
-    const handle = state.handle
-    if (handle.includes('e')) w = r.wMm + dx
-    if (handle.includes('w')) w = r.wMm - dx
-    if (handle.includes('s')) h = r.hMm + dy
-    if (handle.includes('n')) h = r.hMm - dy
-    w = Math.max(MIN_SIZE_MM, w)
-    h = Math.max(MIN_SIZE_MM, h)
-    if (handle.includes('w')) x = r.xMm + r.wMm - w
-    if (handle.includes('n')) y = r.yMm + r.hMm - h
-    if (handle === 'n' || handle === 's') {
-      x = r.xMm
-      w = r.wMm
-    }
-    if (handle === 'e' || handle === 'w') {
-      y = r.yMm
-      h = r.hMm
-    }
-    return { xMm: x, yMm: y, wMm: w, hMm: h }
+  /** 画布外沿矩形（含出血，文档 mm 坐标：0 = 成品裁切线） */
+  private gapBounds(): RectMm {
+    const c = useProjectStore().doc.canvas
+    const b = c.bleedMm
+    return { xMm: -b, yMm: -b, wMm: c.widthMm + 2 * b, hMm: c.heightMm + 2 * b }
   }
 
   private handlePointerUp = (e: PointerEvent) => {
+    this.gapHits = null
     const state = this.state
     // 点在已多选成员上但未拖动（含锁定层）：缩选到该张（PS 口径）
     if (!state && this.collapseCandidate) {
@@ -421,12 +393,14 @@ export class InteractionController {
       const project = useProjectStore()
       if (project.selectedIds.length > 1) project.select(id)
       this.emit('idle')
+      this.deps.redraw()
       return
     }
     this.collapseCandidate = null
     if (state?.kind === 'move' && !state.moved && useProjectStore().selectedIds.length > 1) {
       useProjectStore().select(state.itemId)
       this.emit('idle')
+      this.deps.redraw()
       return
     }
     if (state?.kind === 'pan') {

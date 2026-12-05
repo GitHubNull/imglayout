@@ -27,6 +27,9 @@ export interface CanvasPalette {
   marqueeStroke: string
   marqueeFill: string
   alignLine: string
+  /** 强制最小间隔受阻带：描边线与填充（与品红对齐线区分开色相） */
+  gapLine: string
+  gapBand: string
   ruler: RulerPalette
   guides: GuidesPalette
 }
@@ -43,6 +46,8 @@ export const LIGHT_PALETTE: CanvasPalette = {
   marqueeStroke: '#3B82F6',
   marqueeFill: 'rgba(59, 130, 246, 0.08)',
   alignLine: 'rgba(236, 72, 153, 0.85)',
+  gapLine: '#EF4444',
+  gapBand: 'rgba(239, 68, 68, 0.14)',
   ruler: {
     bandBg: 'rgba(250, 250, 249, 0.94)',
     bandStroke: '#D6D3D1',
@@ -71,6 +76,8 @@ export const DARK_PALETTE: CanvasPalette = {
   marqueeStroke: '#60A5FA',
   marqueeFill: 'rgba(96, 165, 250, 0.12)',
   alignLine: 'rgba(244, 114, 182, 0.9)',
+  gapLine: '#F87171',
+  gapBand: 'rgba(248, 113, 113, 0.16)',
   ruler: {
     bandBg: 'rgba(30, 30, 34, 0.94)',
     bandStroke: '#4A4A50',

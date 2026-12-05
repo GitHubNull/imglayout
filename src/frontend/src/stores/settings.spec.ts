@@ -42,6 +42,38 @@ describe('settings store 主题字段', () => {
   })
 })
 
+describe('settings store 强制最小间隔', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+  })
+
+  it('默认开启、间隔 3mm', () => {
+    const store = useSettingsStore()
+    expect(store.freeGapEnabled).toBe(true)
+    expect(store.freeGapMm).toBe(3)
+  })
+
+  it('旧存储无该键时合并补默认值', () => {
+    localStorage.setItem('imglayout.settings.v1', JSON.stringify({ theme: 'light' }))
+    setActivePinia(createPinia())
+    const store = useSettingsStore()
+    expect(store.freeGapEnabled).toBe(true)
+    expect(store.freeGapMm).toBe(3)
+  })
+
+  it('persist 写入后再次加载保留', () => {
+    const store = useSettingsStore()
+    store.freeGapEnabled = false
+    store.freeGapMm = 10
+    store.persist()
+    setActivePinia(createPinia())
+    const again = useSettingsStore()
+    expect(again.freeGapEnabled).toBe(false)
+    expect(again.freeGapMm).toBe(10)
+  })
+})
+
 describe('settings store 顶栏分组展开态', () => {
   beforeEach(() => {
     localStorage.clear()

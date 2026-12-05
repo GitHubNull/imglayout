@@ -14,6 +14,9 @@ export interface SettingsState {
   layerIndexVisible: boolean
   /** 顶栏分组下拉展开态（按组记忆，缺省即收起） */
   toolbarExpanded: Record<string, boolean>
+  /** 自由排版强制最小间隔（照片间 & 照片与画布外沿） */
+  freeGapEnabled: boolean
+  freeGapMm: number
 }
 
 const DEFAULTS: SettingsState = {
@@ -26,6 +29,8 @@ const DEFAULTS: SettingsState = {
   guidesVisible: true,
   layerIndexVisible: true,
   toolbarExpanded: {},
+  freeGapEnabled: true,
+  freeGapMm: 3,
 }
 
 export const GRID_STEP_OPTIONS = [1, 2, 5, 10]

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useProjectStore } from '../../stores/project'
+import { useSettingsStore } from '../../stores/settings'
 import type { LayoutMode } from '../../types/layout'
 
 const project = useProjectStore()
+const settings = useSettingsStore()
 
 const modeOptions = [
   { label: '规则网格', value: 'grid' },
@@ -76,9 +78,34 @@ const masonry = computed(() => project.doc.masonry)
       </label>
     </template>
 
-    <div v-if="mode === 'free'" class="hint">
-      自由排版：拖动移动，四角/边手柄缩放，顶部圆点旋转；Shift+方向键微调 1mm；Delete 删除。
-    </div>
+    <template v-if="mode === 'free'">
+      <label class="field">
+        <span>强制最小间隔 (mm)</span>
+        <div class="gap-row">
+          <ToggleButton
+            v-model="settings.freeGapEnabled"
+            on-icon="pi pi-lock"
+            off-icon="pi pi-lock"
+            on-label=""
+            off-label=""
+            title="强制最小间隔：拖动/缩放照片时，照片间及与画布外沿不得小于该间距"
+          />
+          <InputNumber
+            :model-value="settings.freeGapMm"
+            :min="0.5"
+            :max="50"
+            :step="0.5"
+            :max-fraction-digits="1"
+            class="w-full"
+            :disabled="!settings.freeGapEnabled"
+            @update:model-value="(v) => (settings.freeGapMm = v ?? 3)"
+          />
+        </div>
+      </label>
+      <div class="hint">
+        自由排版：拖动移动，四角/边手柄缩放，顶部圆点旋转；Shift+方向键微调 1mm；Delete 删除。
+      </div>
+    </template>
     <div v-if="mode === 'grid'" class="hint">
       网格按导入顺序从左到右、从上到下填充，超出容量的照片不出现在版面中。
     </div>
@@ -102,6 +129,11 @@ const masonry = computed(() => project.doc.masonry)
 .row-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.gap-row {
+  display: flex;
+  align-items: center;
   gap: 8px;
 }
 .hint {
