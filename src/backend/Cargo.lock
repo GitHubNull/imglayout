@@ -1789,7 +1789,7 @@ dependencies = [
 
 [[package]]
 name = "imglayout-backend"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "image",
  "kamadak-exif",
