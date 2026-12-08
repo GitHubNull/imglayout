@@ -39,8 +39,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          # 全等比较（含 -beta/-test 后缀）：工程文件版本必须与 tag 完全一致
           VERSION="${TAG#v}"
-          VERSION="${VERSION%%-*}"
           NODE_VERSION="$(node -p 'JSON.parse(require("fs").readFileSync("package.json","utf8")).version')"
           TAURI_VERSION="$(node -p 'JSON.parse(require("fs").readFileSync("src/backend/tauri.conf.json","utf8")).version')"
           CARGO_VERSION="$(grep -m1 '^version = ' src/backend/Cargo.toml | sed 's/version = "\(.*\)"/\1/')"

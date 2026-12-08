@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- release workflow 版本一致性校验：预发布 tag（如 v1.2.0-beta.1）不再被剥掉后缀后与工程文件全版本误判不一致，改为 tag 与根 package.json / tauri.conf.json / Cargo.toml 三处全等比较（含预发布后缀）
+
 ## [1.2.0-beta.1] - 2026-12-08
 
 > 预览版：拼接模式首批功能，供试用反馈，正式版随 [1.2.0] 收口。
