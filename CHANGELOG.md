@@ -8,6 +8,7 @@
 
 ### Fixed
 - release workflow 版本一致性校验：预发布 tag（如 v1.2.0-beta.1）不再被剥掉后缀后与工程文件全版本误判不一致，改为 tag 与根 package.json / tauri.conf.json / Cargo.toml 三处全等比较（含预发布后缀）
+- 拼接模式缩略图拖动排序在桌面窗口拖不动：Tauri 默认 `dragDropEnabled` 由 wry 在 OS 层接管拖放，Windows/WebView2 会吞掉网页内 HTML5 拖拽；重写为 Pointer Events（指针捕获 + 4px 阈值），拖动时被拖项半透明、插入位置显示橙色竖线、靠近缩略图条两端自动滚动，条尾新增「拖动缩略图调整顺序 · 双击查看大图」提示，拖动结束 400ms 内双击不误开大图；新增纯函数与组件测试
 
 ## [1.2.0-beta.1] - 2026-12-08
 
