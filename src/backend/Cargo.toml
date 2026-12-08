@@ -1,6 +1,6 @@
 [package]
 name = "imglayout-backend"
-version = "1.1.0"
+version = "1.2.0-beta.1"
 description = "imgLayout 照片拼接打印工具 —— Tauri 后端"
 edition = "2021"
 rust-version = "1.77.2"
@@ -24,6 +24,8 @@ tauri-plugin-dialog = "2.7.3"
 uuid = { version = "1.20.0", features = ["v4"] }
 serde_yml = "0.0.12"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+pdf-writer = "0.12"
+tauri-plugin-clipboard-manager = "2"
 
 [dev-dependencies]
 tempfile = "3.27.0"

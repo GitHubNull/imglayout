@@ -32,10 +32,10 @@ function navItems(): HTMLElement[] {
 }
 
 describe('TutorialDialog（使用教程弹窗）', () => {
-  it('章节数据完整：3 章、id 唯一且与 doc/user 文件名对应、每章有步骤', () => {
-    expect(TUTORIAL_CHAPTERS).toHaveLength(3)
-    expect(new Set(TUTORIAL_CHAPTERS.map((c) => c.id)).size).toBe(3)
-    expect(TUTORIAL_CHAPTERS.map((c) => c.id)).toEqual(['quick-start', 'layers-layout', 'export-project'])
+  it('章节数据完整：4 章、id 唯一且与 doc/user 文件名对应、每章有步骤', () => {
+    expect(TUTORIAL_CHAPTERS).toHaveLength(4)
+    expect(new Set(TUTORIAL_CHAPTERS.map((c) => c.id)).size).toBe(4)
+    expect(TUTORIAL_CHAPTERS.map((c) => c.id)).toEqual(['quick-start', 'layers-layout', 'export-project', 'stitch-mode'])
     for (const chapter of TUTORIAL_CHAPTERS) {
       expect(chapter.title.length).toBeGreaterThan(0)
       expect(chapter.summary.length).toBeGreaterThan(0)
@@ -50,7 +50,7 @@ describe('TutorialDialog（使用教程弹窗）', () => {
   it('默认渲染第一章，章节导航数量正确', async () => {
     mountDialog()
     await nextTick()
-    expect(navItems()).toHaveLength(3)
+    expect(navItems()).toHaveLength(4)
     expect(navItems()[0].classList.contains('active')).toBe(true)
     expect(document.body.textContent).toContain(TUTORIAL_CHAPTERS[0].summary)
   })
@@ -81,11 +81,16 @@ describe('TutorialDialog（使用教程弹窗）', () => {
     next().click()
     await nextTick()
     expect(navItems()[2].classList.contains('active')).toBe(true)
+    expect(next().disabled).toBe(false)
+
+    next().click()
+    await nextTick()
+    expect(navItems()[3].classList.contains('active')).toBe(true)
     expect(next().disabled).toBe(true)
 
     prev().click()
     await nextTick()
-    expect(navItems()[1].classList.contains('active')).toBe(true)
-    expect(document.body.textContent).toContain('第 2 / 3 章')
+    expect(navItems()[2].classList.contains('active')).toBe(true)
+    expect(document.body.textContent).toContain('第 3 / 4 章')
   })
 })

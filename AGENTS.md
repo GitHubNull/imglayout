@@ -10,12 +10,12 @@ imgLayout：Tauri 2（Rust 后端，`src/backend/`）+ Vue 3（前端，`src/fro
 
 ```
 src/frontend/   Vue 3 + PrimeVue 4 + Pinia（全局注册组件，无 i18n，中文硬编码）
-  src/views/EditorView.vue    顶栏/面板/弹窗编排，所有新入口改这里
-  src/components/             panels/ canvas/ statusbar/ toolbar/ settings/ help/
-  src/stores/                 Pinia：project(文档+撤销栈) assets settings shortcuts
-  src/lib/                    纯函数：layout 算法、画布主题、快捷键、教程数据
-src/backend/    Tauri v2 Rust：commands/（保存/导出/项目包）、render/、layout/
-doc/            用户/开发者/AI 代理三级教程 + 架构与格式文档
+  src/views/                  EditorView.vue（排版）/ StitchView.vue（拼接）：顶栏/面板/弹窗编排，新入口改对应视图
+  src/components/             panels/ canvas/ stitch/ statusbar/ toolbar/ settings/ help/
+  src/stores/                 Pinia：project(排版文档+撤销栈) stitch(拼接文档+撤销栈) assets(两模式共享) settings shortcuts
+  src/lib/                    纯函数：layout 算法、stitch 拼接几何（Rust 镜像）、画布主题、快捷键、教程数据
+src/backend/    Tauri v2 Rust：commands/（保存/导出/项目包/拼接工程与导出）、render/（含 stitch/ 与 pdf.rs）、layout/、model_stitch.rs
+doc/            用户/开发者/AI 代理三级教程 + 架构与格式文档（拼接规格 doc/spec/stitch-schema.md）
 script/         dev.sh build.sh check.sh test.sh + build-windows.bat/ps1（Windows 双击打包，bat 是纯 ASCII 启动器、逻辑在 ps1，根 package.json 只做转发）
 ```
 

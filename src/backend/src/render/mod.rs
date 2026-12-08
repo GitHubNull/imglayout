@@ -3,3 +3,5 @@
 pub mod compose;
 pub mod exporter;
 pub mod ops;
+pub mod pdf;
+pub mod stitch;

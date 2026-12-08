@@ -2,7 +2,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { open, save } from '@tauri-apps/plugin-dialog'
-import { onBeforeUnmount, onMounted, ref, computed } from 'vue'
+import { onMounted, ref, computed } from 'vue'
 import CanvasStage from '../components/canvas/CanvasStage.vue'
 import { useCanvasView } from '../composables/useCanvasView'
 import LayoutPanel from '../components/panels/LayoutPanel.vue'
@@ -14,6 +14,7 @@ import FileGroup from '../components/toolbar/FileGroup.vue'
 import EditGroup from '../components/toolbar/EditGroup.vue'
 import ViewGroup from '../components/toolbar/ViewGroup.vue'
 import HelpGroup from '../components/toolbar/HelpGroup.vue'
+import ModeSwitch from '../components/toolbar/ModeSwitch.vue'
 import StatusBar from '../components/statusbar/StatusBar.vue'
 import { useAssetsStore } from '../stores/assets'
 import { useProjectStore } from '../stores/project'
@@ -24,7 +25,8 @@ import { useGlobalShortcuts } from '../composables/useGlobalShortcuts'
 import { useCommandTip } from '../composables/useCommandTip'
 import { buildCommands } from '../lib/shortcuts/commands'
 import ShortcutsDialog from '../components/settings/ShortcutsDialog.vue'
-import type { AssetEntry } from '../types/layout'
+import type { AssetEntry, Preset } from '../types/layout'
+import { matchPdfPaper, pdfPaperNames } from '../lib/paper'
 
 const project = useProjectStore()
 const assets = useAssetsStore()
@@ -55,9 +57,21 @@ const exporting = ref(false)
 const exportDone = ref(0)
 const exportTotal = ref(0)
 const exportError = ref('')
-const exportFormat = ref<'jpeg' | 'png'>('jpeg')
+const exportFormat = ref<'jpeg' | 'png' | 'pdf'>('jpeg')
 const exportQuality = ref(95)
 const lastExportPath = ref('')
+
+// 纸张预设（PDF 门控用）；无 Tauri 环境（vitest 等）拉取失败时为空 → PDF 恒禁用
+const presets = ref<Preset[]>([])
+const paperMatch = computed(() =>
+  matchPdfPaper(project.doc.canvas.widthMm, project.doc.canvas.heightMm, presets.value),
+)
+const formatOptions = computed(() => [
+  { label: 'JPEG', value: 'jpeg' as const, disabled: false },
+  { label: 'PNG', value: 'png' as const, disabled: false },
+  { label: 'PDF', value: 'pdf' as const, disabled: !paperMatch.value },
+])
+const pdfPaperNamesText = computed(() => pdfPaperNames(presets.value))
 
 async function importPhotos() {
   const paths = await open({
@@ -80,6 +94,8 @@ const { saveProject } = projectFile
 let unlistenProgress: (() => void) | null = null
 
 async function startExport() {
+  // 上次选了 PDF 后画布被改成非标准纸张时，打开对话框自动回落 JPEG
+  if (exportFormat.value === 'pdf' && !paperMatch.value) exportFormat.value = 'jpeg'
   exportDialog.value = true
   exporting.value = false
   exportError.value = ''
@@ -89,9 +105,11 @@ async function startExport() {
 }
 
 async function confirmExport() {
+  const ext = exportFormat.value === 'jpeg' ? 'jpg' : exportFormat.value
+  const filterName = exportFormat.value === 'pdf' ? 'PDF 文档' : '图片'
   const path = await save({
-    defaultPath: `imglayout-${project.doc.canvas.widthMm}x${project.doc.canvas.heightMm}.${exportFormat.value === 'jpeg' ? 'jpg' : 'png'}`,
-    filters: [{ name: '图片', extensions: exportFormat.value === 'jpeg' ? ['jpg'] : ['png'] }],
+    defaultPath: `imglayout-${project.doc.canvas.widthMm}x${project.doc.canvas.heightMm}.${ext}`,
+    filters: [{ name: filterName, extensions: [ext] }],
   })
   if (!path) return
   exporting.value = true
@@ -124,19 +142,17 @@ async function openExportFolder() {
   await revealItemInDir(lastExportPath.value)
 }
 
-let unsubscribeSettings: (() => void) | null = null
-
 onMounted(() => {
-  unsubscribeSettings = settings.$subscribe(() => settings.persist())
-})
-onBeforeUnmount(() => {
-  unsubscribeSettings?.()
+  invoke<Preset[]>('list_presets')
+    .then((list) => (presets.value = list))
+    .catch(() => {})
 })
 </script>
 
 <template>
   <div class="editor">
     <header class="toolbar">
+      <ModeSwitch />
       <Button label="导入照片" icon="pi pi-images" @click="importPhotos" />
       <Button icon="pi pi-save" text :title="tip('保存项目', 'save')" @click="saveProject" />
       <Button icon="pi pi-undo" text :disabled="project.undoStack.length === 0" :title="tip('撤销', 'undo')" @click="project.undo" />
@@ -209,20 +225,27 @@ onBeforeUnmount(() => {
             <span>格式</span>
             <SelectButton
               v-model="exportFormat"
-              :options="[{ label: 'JPEG', value: 'jpeg' }, { label: 'PNG', value: 'png' }]"
+              :options="formatOptions"
               option-label="label"
               option-value="value"
+              option-disabled="disabled"
               :allow-empty="false"
               class="w-full"
             />
           </label>
-          <label v-if="exportFormat === 'jpeg'" class="field">
+          <p v-if="!paperMatch" class="px-hint">
+            PDF 仅在画布为标准纸张（{{ pdfPaperNamesText }}）时可用
+          </p>
+          <label v-if="exportFormat !== 'png'" class="field">
             <span>质量：{{ exportQuality }}</span>
             <Slider v-model="exportQuality" :min="60" :max="100" class="w-full" />
           </label>
+          <p v-if="exportFormat === 'pdf'" class="px-hint">PDF 内嵌 JPEG 图像，质量设置同样生效</p>
           <p class="px-hint">
             输出：{{ project.doc.canvas.widthMm }}×{{ project.doc.canvas.heightMm }}mm @
-            {{ project.doc.canvas.dpi }}DPI，共 {{ project.doc.items.length }} 张照片
+            {{ project.doc.canvas.dpi }}DPI，共 {{ project.doc.items.length }} 张照片<template v-if="paperMatch">
+              ，纸张：{{ paperMatch.name }}</template
+            >
           </p>
           <div class="row">
             <Button label="开始导出" icon="pi pi-download" @click="confirmExport" />

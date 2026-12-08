@@ -130,6 +130,8 @@ export interface Preset {
   heightMm: number
   landscapeWidthMm: number
   landscapeHeightMm: number
+  /** 是否标准纸张（画布尺寸匹配时可导出 PDF） */
+  pdf: boolean
 }
 
 export function defaultGrid(): GridConfig {

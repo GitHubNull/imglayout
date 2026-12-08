@@ -7,6 +7,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use crate::model::{AssetEntry, LayoutDoc};
+use crate::presets::{match_pdf_paper, pdf_paper_names};
 use crate::render::exporter::{export_layout, ExportFormat, ExportOptions};
 
 #[derive(Clone, Serialize)]
@@ -25,15 +26,28 @@ pub async fn export_layout_cmd(
     format: String,
     quality: u8,
 ) -> Result<(), String> {
+    let format = match format.as_str() {
+        "jpeg" | "jpg" => ExportFormat::Jpeg,
+        "png" => ExportFormat::Png,
+        "pdf" => ExportFormat::Pdf,
+        other => return Err(format!("未知导出格式: {other}")),
+    };
+    // PDF 仅限标准纸张画布（前端门控可被绕过，后端权威校验）
+    if format == ExportFormat::Pdf
+        && match_pdf_paper(doc.canvas.width_mm, doc.canvas.height_mm).is_none()
+    {
+        return Err(format!(
+            "当前画布 {}×{}mm 不是标准纸张（支持：{}），无法导出 PDF",
+            doc.canvas.width_mm,
+            doc.canvas.height_mm,
+            pdf_paper_names().join("、")
+        ));
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let asset_map: HashMap<String, AssetEntry> = assets
             .into_iter()
             .map(|a| (a.asset_id.clone(), a))
             .collect();
-        let format = match format.as_str() {
-            "png" => ExportFormat::Png,
-            _ => ExportFormat::Jpeg,
-        };
         let opts = ExportOptions { format, quality };
         let app = app.clone();
         export_layout(

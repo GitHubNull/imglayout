@@ -9,15 +9,16 @@ use image::{imageops, DynamicImage, Rgb, RgbImage, Rgba, RgbaImage};
 
 use crate::layout::grid::layout_grid;
 use crate::layout::masonry::layout_masonry;
-use crate::model::{AssetEntry, FillMode, LayoutDoc, LayoutMode, PhotoItem, RectMm};
+use crate::model::{AssetEntry, CanvasSpec, FillMode, LayoutDoc, LayoutMode, PhotoItem, RectMm};
 use crate::render::compose::{compose_photo, parse_hex_color};
-use crate::render::ops;
-use crate::units::{canvas_px_size, mm_to_px};
+use crate::render::{ops, pdf};
+use crate::units::{canvas_px_size, mm_to_pt, mm_to_px};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExportFormat {
     Jpeg,
     Png,
+    Pdf,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,7 +115,7 @@ pub fn export_layout(
         progress(done, total);
     }
 
-    write_output(&canvas, out_path, opts)
+    write_output(&canvas, &doc.canvas, out_path, opts)
 }
 
 /// 各模式排版结果；grid 超出容量的照片为 None。
@@ -172,6 +173,7 @@ fn prepare_photo(path: &str, item: &PhotoItem) -> Result<RgbImage, ExportError> 
 
 fn write_output(
     canvas: &RgbaImage,
+    spec: &CanvasSpec,
     out_path: &Path,
     opts: &ExportOptions,
 ) -> Result<(), ExportError> {
@@ -201,6 +203,40 @@ fn write_output(
                 canvas.height(),
                 image::ColorType::Rgba8,
             )?;
+        }
+        ExportFormat::Pdf => {
+            // 整页合成图以 JPEG(DCTDecode) 嵌入单页 PDF；MediaBox=含出血整页，TrimBox=成品框。
+            let rgb = DynamicImage::ImageRgba8(canvas.clone()).to_rgb8();
+            let mut jpeg = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, opts.quality)
+                .encode_image(&DynamicImage::ImageRgb8(rgb))?;
+            let w_pt = mm_to_pt(spec.width_mm + 2.0 * spec.bleed_mm);
+            let h_pt = mm_to_pt(spec.height_mm + 2.0 * spec.bleed_mm);
+            let bleed_pt = mm_to_pt(spec.bleed_mm);
+            let trim = (spec.bleed_mm > 0.0).then_some((
+                bleed_pt,
+                bleed_pt,
+                w_pt - bleed_pt,
+                h_pt - bleed_pt,
+            ));
+            let page = pdf::PdfPage {
+                width_pt: w_pt,
+                height_pt: h_pt,
+                trim,
+                images: vec![pdf::PageImage {
+                    jpeg: &jpeg,
+                    px_w: canvas.width(),
+                    px_h: canvas.height(),
+                    x: 0.0,
+                    y: 0.0,
+                    w: w_pt,
+                    h: h_pt,
+                }],
+            };
+            pdf::write_pdf(&[page], out_path).map_err(|source| ExportError::Io {
+                path: out_path.display().to_string(),
+                source,
+            })?;
         }
     }
     Ok(())

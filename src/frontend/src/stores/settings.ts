@@ -5,6 +5,8 @@ const STORAGE_KEY = 'imglayout.settings.v1'
 
 export interface SettingsState {
   theme: 'dark' | 'light'
+  /** 应用模式：排版（画布照片排版）/ 拼接（图片拼接与转 PDF），两模式相互独立 */
+  appMode: 'layout' | 'stitch'
   gridVisible: boolean
   gridStepMm: number
   gridSnap: boolean
@@ -21,6 +23,7 @@ export interface SettingsState {
 
 const DEFAULTS: SettingsState = {
   theme: 'dark',
+  appMode: 'layout',
   gridVisible: true,
   gridStepMm: 5,
   gridSnap: true,

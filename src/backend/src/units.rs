@@ -15,6 +15,11 @@ pub fn canvas_px_size(canvas: &CanvasSpec) -> (u32, u32) {
     )
 }
 
+/// 毫米转 PDF 点：pt = mm / 25.4 × 72。保留原始精度，写盘前由 PDF 层收敛到两位小数。
+pub fn mm_to_pt(mm: f64) -> f64 {
+    mm / 25.4 * 72.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -36,5 +41,18 @@ mod tests {
             bleed_mm: 3.0,
         };
         assert_eq!(canvas_px_size(&canvas), (3071, 4571));
+    }
+
+    #[test]
+    fn mm_to_pt_exact() {
+        assert!((mm_to_pt(25.4) - 72.0).abs() < 1e-9);
+        assert!((mm_to_pt(210.0) - 595.2756).abs() < 1e-3);
+    }
+
+    #[test]
+    fn mm_to_pt_cross_check_with_px() {
+        // 300 DPI 下 1px = 0.24pt（72/300）
+        let px = mm_to_px(100.0, 300);
+        assert!((px as f64 * 0.24 - mm_to_pt(100.0)).abs() < 0.25);
     }
 }
