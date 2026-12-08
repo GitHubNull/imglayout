@@ -93,7 +93,7 @@ function draw() {
     drawPdfScene(o, stitch.doc, props.pageIndex, (assetId) => {
       const e = assets.entries.get(assetId)
       return e ? [e.widthPx, e.heightPx] : null
-    })
+    }, stitch.selectedId)
   } else {
     drawImageScene(o, stitch.doc, props.scene.placed, props.scene.w, props.scene.h, stitch.selectedId)
   }
@@ -215,7 +215,7 @@ const observer = new ResizeObserver(() => {
 })
 
 watch(
-  () => [stitch.doc, props.scene.w, props.scene.h, props.pageIndex, settings.theme],
+  () => [stitch.doc, stitch.selectedId, props.scene.w, props.scene.h, props.pageIndex, settings.theme],
   () => {
     if (view.isAutoFit.value) fitView()
     else scheduleDraw()

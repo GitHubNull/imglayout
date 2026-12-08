@@ -19,7 +19,7 @@ import { useAssetsStore } from '../stores/assets'
 import { useSettingsStore } from '../stores/settings'
 import { useStitchStore } from '../stores/stitch'
 import { effectiveSize, layoutFree, layoutStatic } from '../lib/stitch/geom'
-import { pdfPageCount } from '../components/stitch/drawStitch'
+import { pageOfItem, pdfPageCount } from '../components/stitch/drawStitch'
 import type { AssetEntry } from '../types/layout'
 
 const stitch = useStitchStore()
@@ -80,6 +80,26 @@ const pageCount = computed(() => pdfPageCount(stitch.doc))
 watch(pageCount, (n) => {
   pageIndex.value = Math.max(0, Math.min(n - 1, pageIndex.value))
 })
+
+/** 选中图所在页（PDF 且选中时）。选中/调序/改格数都会让它变化 → 舞台自动跟随。 */
+const selectedPage = computed(() => {
+  const id = stitch.selectedId
+  if (!id || stitch.doc.output !== 'pdf') return null
+  const idx = stitch.doc.items.findIndex((i) => i.id === id)
+  return idx < 0 ? null : pageOfItem(stitch.doc, idx)
+})
+watch(selectedPage, (p) => {
+  if (p === null) return
+  pageIndex.value = Math.max(0, Math.min(pageCount.value - 1, p))
+})
+
+/** 点缩略图跳到该图所在页；点已选中的图（选中页未变、watch 不触发）也走这里。 */
+function jumpToItem(id: string) {
+  if (stitch.doc.output !== 'pdf') return
+  const idx = stitch.doc.items.findIndex((i) => i.id === id)
+  if (idx < 0) return
+  pageIndex.value = Math.max(0, Math.min(pageCount.value - 1, pageOfItem(stitch.doc, idx)))
+}
 
 async function importPhotos() {
   const paths = await open({
@@ -158,7 +178,7 @@ async function replaceImage() {
       </aside>
     </div>
 
-    <ThumbStrip @preview="(id) => { viewerItemId = id; viewerDialog = true }" />
+    <ThumbStrip @preview="(id) => { viewerItemId = id; viewerDialog = true }" @select="jumpToItem" />
     <StitchStatusBar :view="view" :scene="scene" :stage="stageRef" />
     <StitchExportDialog v-model="exportDialog" :scene="scene" />
     <CropDialog v-model="cropDialog" :item-id="stitch.selectedId" />

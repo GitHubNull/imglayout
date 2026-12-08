@@ -102,6 +102,20 @@ describe('ThumbStrip 拖动排序', () => {
     expect(stitch.undoStack.length).toBe(baseDepth)
   })
 
+  it('每次 pointerdown 都发 select 事件（点已选中的图也发，供舞台翻页）', () => {
+    const wrapper = mountStrip()
+    const thumbs = stubRects(wrapper)
+    fire(thumbs[1].element, 'pointerdown', 100)
+    fire(thumbs[1].element, 'pointerup', 100)
+    fire(thumbs[1].element, 'pointerdown', 100)
+    fire(thumbs[1].element, 'pointerup', 100)
+    const emitted = wrapper.emitted('select')
+    expect(emitted).toBeTruthy()
+    expect(emitted!.length).toBe(2)
+    expect(emitted![0]).toEqual([ids()[1]])
+    expect(stitch.undoStack.length).toBe(baseDepth)
+  })
+
   it('拖到末尾：出现拖动态与插入线，松手重排并产生一次快照', async () => {
     const wrapper = mountStrip()
     const thumbs = stubRects(wrapper)

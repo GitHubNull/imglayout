@@ -160,12 +160,20 @@ export function pdfPageChunk(doc: StitchDoc, pageIndex: number): number[] {
   return templatePages(doc.items.length, doc.pdf.rows, doc.pdf.cols)[pageIndex] ?? []
 }
 
-/** PDF 分页预览：纸张 + 页边距虚线 + 模板格线 + 当前页各图（contain 进格）。 */
+/** 第 itemIndex 张图落在 PDF 预演的哪一页（0 基）：分页=图序；模板=按每页格数折算。 */
+export function pageOfItem(doc: StitchDoc, itemIndex: number): number {
+  if (doc.pdf.mode === 'paged') return itemIndex
+  const perPage = Math.max(1, doc.pdf.rows) * Math.max(1, doc.pdf.cols)
+  return Math.floor(itemIndex / perPage)
+}
+
+/** PDF 分页预览：纸张 + 页边距虚线 + 模板格线 + 当前页各图（contain 进格，选中图带蓝框）。 */
 export function drawPdfScene(
   o: DrawSceneOpts,
   doc: StitchDoc,
   pageIndex: number,
   assetDims: (assetId: string) => [number, number] | null,
+  selectedId: string | null,
 ) {
   const { ctx, view, pal } = o
   beginContent(o)
@@ -212,17 +220,14 @@ export function drawPdfScene(
     const s = Math.min(cellW / eff.w, cellH / eff.h)
     const w = eff.w * s
     const h = eff.h * s
-    drawItemContent(
-      ctx,
-      item,
-      cellX + (cellW - w) / 2,
-      cellY + (cellH - h) / 2,
-      w,
-      h,
-      o.assets,
-      pal,
-      view.scale,
-    )
+    const px = cellX + (cellW - w) / 2
+    const py = cellY + (cellH - h) / 2
+    drawItemContent(ctx, item, px, py, w, h, o.assets, pal, view.scale)
+    if (item.id === selectedId) {
+      ctx.strokeStyle = pal.selPrimary
+      ctx.lineWidth = 2 / view.scale
+      ctx.strokeRect(px, py, w, h)
+    }
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0)
 }

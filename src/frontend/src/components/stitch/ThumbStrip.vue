@@ -17,7 +17,7 @@ import {
 
 const stitch = useStitchStore()
 const assets = useAssetsStore()
-const emit = defineEmits<{ preview: [id: string] }>()
+const emit = defineEmits<{ preview: [id: string]; select: [id: string] }>()
 
 const stripEl = ref<HTMLElement | null>(null)
 const dragId = ref<string | null>(null)
@@ -107,6 +107,8 @@ function onPointerDown(e: PointerEvent) {
   const from = stitch.doc.items.findIndex((i) => i.id === id)
   if (from < 0) return
   stitch.select(id)
+  // 每次按下都发 select：点已选中的图也能让舞台跳到该图所在页
+  emit('select', id)
   drag = { id, from, pointerId: e.pointerId, startX: e.clientX, active: false }
   capturedThumb = thumb
   try {
