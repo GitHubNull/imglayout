@@ -18,6 +18,16 @@ export function targetIndexForSlot(slot: number, from: number, total: number): n
   return Math.max(0, Math.min(total - 1, to))
 }
 
+/**
+ * 拖动中的让位位移（Windows 资源管理器式）：-1 左移一格、1 右移一格、0 不动。
+ * 被拖项原位置由隐藏的本体留出空位，落点缺口通过其余项整体平移半开。
+ */
+export function shiftForIndex(i: number, from: number, to: number): -1 | 0 | 1 {
+  if (to > from && i > from && i <= to) return -1
+  if (to < from && i >= to && i < from) return 1
+  return 0
+}
+
 /** 指针距条左右边缘 < zone 时的滚动方向；恰好等于边界不算 */
 export function edgeScrollDir(
   pointerX: number,

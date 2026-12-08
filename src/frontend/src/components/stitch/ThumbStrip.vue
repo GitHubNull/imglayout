@@ -11,6 +11,7 @@ import {
   EDGE_SCROLL_TICK_MS,
   EDGE_SCROLL_ZONE_PX,
   edgeScrollDir,
+  shiftForIndex,
   slotFromPointerX,
   targetIndexForSlot,
 } from './thumbDrag'
@@ -36,16 +37,58 @@ let lastPointerX = 0
 let lastDragEndAt = 0
 let scrollTimer: ReturnType<typeof setInterval> | null = null
 let scrollDir: -1 | 0 | 1 = 0
+/** 拖动起点快照：命中项中点（槽位换算基准，不受本项让位平移影响）与抓取偏移 */
+let baseMids: number[] = []
+let baseScrollLeft = 0
+let step = 80
+let grabDX = 0
+let grabDY = 0
+/** 跟随鼠标的浮动缩略图（fixed 挂 body，不被条裁剪） */
+let ghost: HTMLElement | null = null
 
-function thumbEls(): HTMLElement[] {
-  return Array.from(stripEl.value?.querySelectorAll<HTMLElement>('.thumb') ?? [])
+/** 当前各缩略图中点：起点中点整体随条滚动平移（让位平移不改变基准） */
+function currentMids(): number[] {
+  const delta = (stripEl.value?.scrollLeft ?? 0) - baseScrollLeft
+  return baseMids.map((m) => m - delta)
 }
 
-function thumbMids(): number[] {
-  return thumbEls().map((el) => {
-    const r = el.getBoundingClientRect()
-    return r.left + r.width / 2
+function removeGhost() {
+  ghost?.remove()
+  ghost = null
+}
+
+function createGhost(thumb: HTMLElement) {
+  const g = thumb.cloneNode(true) as HTMLElement
+  g.classList.add('drag-ghost')
+  Object.assign(g.style, {
+    position: 'fixed',
+    left: '0px',
+    top: '0px',
+    margin: '0',
+    pointerEvents: 'none',
+    zIndex: '10000',
+    boxShadow: '0 6px 18px rgba(0, 0, 0, 0.35)',
+    transform: 'scale(1.06)',
+    transition: 'none',
   })
+  document.body.appendChild(g)
+  ghost = g
+}
+
+function positionGhost(x: number, y: number) {
+  if (!ghost) return
+  ghost.style.left = `${x - grabDX}px`
+  ghost.style.top = `${y - grabDY}px`
+}
+
+/** 拖动中的逐项样式：本体隐藏留位、其余项平移到目标缺口两侧 */
+function thumbStyle(idx: number): Record<string, string> | undefined {
+  if (!drag?.active || dragSlot.value === null) return undefined
+  if (idx === drag.from) return { opacity: '0' }
+  const to = targetIndexForSlot(dragSlot.value, drag.from, stitch.doc.items.length)
+  const s = shiftForIndex(idx, drag.from, to)
+  if (s === 0) return undefined
+  return { transform: `translateX(${s * step}px)`, transition: 'transform 150ms ease' }
 }
 
 function stopAutoScroll() {
@@ -68,7 +111,7 @@ function tickAutoScroll() {
     stopAutoScroll()
     return
   }
-  dragSlot.value = slotFromPointerX(lastPointerX, thumbMids())
+  dragSlot.value = slotFromPointerX(lastPointerX, currentMids())
 }
 
 function updateAutoScroll(x: number) {
@@ -86,6 +129,7 @@ function updateAutoScroll(x: number) {
 
 function resetDrag() {
   stopAutoScroll()
+  removeGhost()
   if (capturedThumb && drag && drag.pointerId !== undefined) {
     try {
       capturedThumb.releasePointerCapture?.(drag.pointerId)
@@ -109,6 +153,16 @@ function onPointerDown(e: PointerEvent) {
   stitch.select(id)
   // 每次按下都发 select：点已选中的图也能让舞台跳到该图所在页
   emit('select', id)
+  const strip = stripEl.value
+  baseMids = Array.from(strip?.querySelectorAll<HTMLElement>('.thumb') ?? []).map((el) => {
+    const r = el.getBoundingClientRect()
+    return r.left + r.width / 2
+  })
+  baseScrollLeft = strip?.scrollLeft ?? 0
+  step = baseMids.length >= 2 ? Math.max(10, baseMids[1] - baseMids[0]) : 80
+  const rect = thumb.getBoundingClientRect()
+  grabDX = e.clientX - rect.left
+  grabDY = e.clientY - rect.top
   drag = { id, from, pointerId: e.pointerId, startX: e.clientX, active: false }
   capturedThumb = thumb
   try {
@@ -126,9 +180,11 @@ function onPointerMove(e: PointerEvent) {
     if (Math.abs(e.clientX - drag.startX) < DRAG_THRESHOLD_PX) return
     drag.active = true
     dragId.value = drag.id
+    if (capturedThumb) createGhost(capturedThumb)
   }
   e.preventDefault()
-  dragSlot.value = slotFromPointerX(e.clientX, thumbMids())
+  positionGhost(e.clientX, e.clientY)
+  dragSlot.value = slotFromPointerX(e.clientX, currentMids())
   updateAutoScroll(e.clientX)
 }
 
@@ -136,7 +192,7 @@ function onPointerUp(e: PointerEvent) {
   if (!drag || e.pointerId !== drag.pointerId) return
   const { active, id, from } = drag
   // 自动滚动会平移缩略图，槽位必须按松手时的坐标重算
-  const slot = active ? slotFromPointerX(e.clientX, thumbMids()) : null
+  const slot = active ? slotFromPointerX(e.clientX, currentMids()) : null
   resetDrag()
   if (active && slot !== null) {
     lastDragEndAt = Date.now()
@@ -193,11 +249,10 @@ onBeforeUnmount(() => {
       class="thumb"
       :data-id="item.id"
       title="拖动缩略图调整顺序；双击查看大图"
+      :style="thumbStyle(idx)"
       :class="{
         selected: item.id === stitch.selectedId,
         dragging: item.id === dragId,
-        'drop-before': dragSlot === idx,
-        'drop-after': dragSlot === stitch.doc.items.length && idx === stitch.doc.items.length - 1,
       }"
     >
       <span class="badge">{{ idx + 1 }}</span>
@@ -249,14 +304,7 @@ onBeforeUnmount(() => {
   border-color: var(--p-primary-color);
 }
 .thumb.dragging {
-  opacity: 0.45;
   cursor: grabbing;
-}
-.thumb.drop-before {
-  box-shadow: inset 3px 0 0 var(--p-orange-500, #f59e0b);
-}
-.thumb.drop-after {
-  box-shadow: inset -3px 0 0 var(--p-orange-500, #f59e0b);
 }
 .thumb img {
   max-width: 100%;

@@ -48,6 +48,10 @@ function fire(
   return ev
 }
 
+function thumbStyleOf(w: { element: Element }): CSSStyleDeclaration {
+  return (w.element as HTMLElement).style
+}
+
 describe('ThumbStrip 拖动排序', () => {
   let pinia: Pinia
   let stitch: ReturnType<typeof useStitchStore>
@@ -116,7 +120,7 @@ describe('ThumbStrip 拖动排序', () => {
     expect(stitch.undoStack.length).toBe(baseDepth)
   })
 
-  it('拖到末尾：出现拖动态与插入线，松手重排并产生一次快照', async () => {
+  it('拖到末尾：幽灵缩略图跟随、其余项让位，松手重排并产生一次快照', async () => {
     const wrapper = mountStrip()
     const thumbs = stubRects(wrapper)
     const [a, b, c] = ids()
@@ -124,22 +128,31 @@ describe('ThumbStrip 拖动排序', () => {
     fire(thumbs[0].element, 'pointermove', 300)
     await nextTick()
     expect(thumbs[0].classes()).toContain('dragging')
-    expect(thumbs[2].classes()).toContain('drop-after')
+    expect(thumbStyleOf(thumbs[0]).opacity).toBe('0')
+    expect(thumbStyleOf(thumbs[1]).transform).toContain('translateX(-80px)')
+    expect(thumbStyleOf(thumbs[2]).transform).toContain('translateX(-80px)')
+    const ghost = document.querySelector<HTMLElement>('.drag-ghost')
+    expect(ghost).toBeTruthy()
+    expect(ghost!.style.left).toBe(`${300 - 8}px`)
     fire(thumbs[0].element, 'pointerup', 300)
     await nextTick()
     expect(ids()).toEqual([b, c, a])
     expect(stitch.undoStack.length).toBe(baseDepth + 1)
     expect(wrapper.find('.thumb.dragging').exists()).toBe(false)
+    expect(document.querySelector('.drag-ghost')).toBeNull()
+    expect(thumbStyleOf(thumbs[2]).transform).toBe('')
   })
 
-  it('拖到最前', async () => {
+  it('拖到最前：前两项右移让位', async () => {
     const wrapper = mountStrip()
     const thumbs = stubRects(wrapper)
     const [a, b, c] = ids()
     fire(thumbs[2].element, 'pointerdown', 180)
     fire(thumbs[2].element, 'pointermove', 10)
     await nextTick()
-    expect(thumbs[0].classes()).toContain('drop-before')
+    expect(thumbStyleOf(thumbs[0]).transform).toContain('translateX(80px)')
+    expect(thumbStyleOf(thumbs[1]).transform).toContain('translateX(80px)')
+    expect(thumbStyleOf(thumbs[2]).opacity).toBe('0')
     fire(thumbs[2].element, 'pointerup', 10)
     await nextTick()
     expect(ids()).toEqual([c, a, b])
@@ -164,9 +177,11 @@ describe('ThumbStrip 拖动排序', () => {
     fire(thumbs[1].element, 'pointermove', 103)
     await nextTick()
     expect(wrapper.find('.thumb.dragging').exists()).toBe(false)
+    expect(document.querySelector('.drag-ghost')).toBeNull()
     fire(thumbs[1].element, 'pointermove', 105)
     await nextTick()
     expect(thumbs[1].classes()).toContain('dragging')
+    expect(document.querySelector('.drag-ghost')).toBeTruthy()
     fire(thumbs[1].element, 'pointerup', 105)
   })
 
@@ -180,17 +195,20 @@ describe('ThumbStrip 拖动排序', () => {
     fire(thumbs[1].element, 'pointerup', 100, { clientY: 76 })
   })
 
-  it('pointercancel 复位且不提交', async () => {
+  it('pointercancel 复位且不提交（幽灵与让位一并清除）', async () => {
     const wrapper = mountStrip()
     const thumbs = stubRects(wrapper)
     const before = ids()
     fire(thumbs[0].element, 'pointerdown', 20)
     fire(thumbs[0].element, 'pointermove', 300)
+    expect(document.querySelector('.drag-ghost')).toBeTruthy()
     fire(thumbs[0].element, 'pointercancel', 300)
     await nextTick()
     expect(ids()).toEqual(before)
     expect(stitch.undoStack.length).toBe(baseDepth)
     expect(wrapper.find('.thumb.dragging').exists()).toBe(false)
+    expect(document.querySelector('.drag-ghost')).toBeNull()
+    expect(thumbStyleOf(thumbs[1]).transform).toBe('')
   })
 
   it('右键与非主指针忽略', async () => {

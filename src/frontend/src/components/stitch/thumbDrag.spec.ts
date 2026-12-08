@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { edgeScrollDir, slotFromPointerX, targetIndexForSlot } from './thumbDrag'
+import { edgeScrollDir, shiftForIndex, slotFromPointerX, targetIndexForSlot } from './thumbDrag'
 
 // 三张缩略图：宽 72、间隔 8，left = 12 + 80i，中点 = 48 + 80i
 const MIDS = [48, 128, 208]
@@ -39,6 +39,26 @@ describe('targetIndexForSlot', () => {
   it('空条与单图返回 0', () => {
     expect(targetIndexForSlot(0, 0, 0)).toBe(0)
     expect(targetIndexForSlot(1, 0, 1)).toBe(0)
+  })
+})
+
+describe('shiftForIndex（让位位移）', () => {
+  it('向右拖：区间 (from, to] 左移一格', () => {
+    // 0 → 2：[A B C D]：B、C 左移，A 落缺口
+    expect([0, 1, 2, 3].map((i) => shiftForIndex(i, 0, 2))).toEqual([0, -1, -1, 0])
+  })
+  it('向左拖：区间 [to, from) 右移一格', () => {
+    // 3 → 1
+    expect([0, 1, 2, 3].map((i) => shiftForIndex(i, 3, 1))).toEqual([0, 1, 1, 0])
+  })
+  it('拖回原位全部不动', () => {
+    expect([0, 1, 2].map((i) => shiftForIndex(i, 1, 1))).toEqual([0, 0, 0])
+  })
+  it('拖到末尾：自身不动，其后全部左移', () => {
+    expect([0, 1, 2].map((i) => shiftForIndex(i, 0, 2))).toEqual([0, -1, -1])
+  })
+  it('拖到最前：自身不动，其前全部右移', () => {
+    expect([0, 1, 2].map((i) => shiftForIndex(i, 2, 0))).toEqual([1, 1, 0])
   })
 })
 
